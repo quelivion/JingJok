@@ -12,90 +12,100 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#181c22">
 <style>
-  :root {
-    --bg: #181c22;
-    --panel: #232932;
-    --line: #353d49;
-    --text: #e8ecf1;
-    --accent: #ffb038;
-  }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root { --bg:#181c22; --panel:#232932; --line:#353d49; --text:#e8ecf1; --accent:#ffb038; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body {
-    margin: 0; height: 100%; overflow: hidden;
-    background: var(--bg); color: var(--text);
-    font-family: system-ui, -apple-system, "Sarabun", sans-serif;
-    overscroll-behavior: none; touch-action: none;
-    -webkit-user-select: none; user-select: none;
+    margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text);
+    font-family:system-ui,-apple-system,"Sarabun",sans-serif;
+    overscroll-behavior:none; touch-action:none; -webkit-user-select:none; user-select:none;
   }
-  #view { position: fixed; inset: 0; }
-  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-
-  #bar {
-    position: fixed; left: 0; right: 0;
-    bottom: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-    display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;
-    background: linear-gradient(to top, rgba(24,28,34,.95), rgba(24,28,34,0));
+  #view { position:fixed; inset:0; }
+  canvas { display:block; width:100%; height:100%; touch-action:none; }
+  #dock {
+    position:fixed; left:0; right:0; bottom:0;
+    padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+    background:linear-gradient(to top, rgba(24,28,34,.95) 60%, rgba(24,28,34,0));
   }
+  .row { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
   button, label.btn {
-    font: inherit; font-size: 15px; color: var(--text);
-    background: var(--panel); border: 1px solid var(--line);
-    border-radius: 12px; padding: 12px 16px; min-height: 48px;
-    display: inline-flex; align-items: center; justify-content: center;
-    cursor: pointer;
+    font:inherit; font-size:14px; color:var(--text); background:var(--panel);
+    border:1px solid var(--line); border-radius:12px; padding:10px 14px; min-height:46px;
+    display:inline-flex; align-items:center; justify-content:center; cursor:pointer;
   }
-  button:active, label.btn:active { background: var(--line); }
-  button.on { border-color: var(--accent); color: var(--accent); }
-  input[type=file] { display: none; }
-
-  #info {
-    position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px;
-    font-size: 13px; color: #9aa5b4; pointer-events: none;
+  button:active, label.btn:active { background:var(--line); }
+  button.on { border-color:var(--accent); color:var(--accent); }
+  button.danger { color:#ff8a80; }
+  input[type=file] { display:none; }
+  #sel { display:none; }
+  #sel.show { display:flex; }
+  #info { position:fixed; top:calc(10px + env(safe-area-inset-top,0px)); left:12px; right:12px; font-size:13px; color:#9aa5b4; pointer-events:none; }
+  #info b { color:var(--text); font-weight:600; }
+  #panel {
+    position:fixed; right:10px; top:calc(70px + env(safe-area-inset-top,0px));
+    width:min(270px,78vw); max-height:42vh; overflow:auto; touch-action:pan-y;
+    background:var(--panel); border:1px solid var(--line); border-radius:14px; display:none;
   }
-  #info b { color: var(--text); font-weight: 600; }
-  #toast {
-    position: fixed; left: 50%; top: 40%; transform: translateX(-50%);
-    background: var(--panel); border: 1px solid var(--accent);
-    padding: 12px 16px; border-radius: 12px; font-size: 14px;
-    max-width: 85vw; display: none;
-  }
+  #panel.show { display:block; }
+  #panel header { display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); font-size:13px; color:#9aa5b4; position:sticky; top:0; background:var(--panel); }
+  #panel header button { min-height:34px; padding:4px 10px; font-size:13px; }
+  .part { display:flex; align-items:center; border-bottom:1px solid var(--line); }
+  .part:last-child { border-bottom:0; }
+  .part .nm { flex:1; text-align:left; justify-content:flex-start; border:0; border-radius:0; background:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; display:block; line-height:34px; }
+  .part.sel .nm { color:var(--accent); font-weight:600; }
+  .part .eye { border:0; background:none; min-width:46px; }
+  .part.off .nm { opacity:.4; }
+  #toast { position:fixed; left:50%; top:38%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--accent); padding:12px 16px; border-radius:12px; font-size:14px; max-width:85vw; display:none; text-align:center; }
 </style>
 </head>
 <body>
 <div id="view"></div>
-
 <div id="info"><b id="name">โมเดลตัวอย่าง</b> <span id="stats"></span><br>
-นิ้วเดียว: หมุน &nbsp; สองนิ้ว: ซูม/เลื่อน</div>
+นิ้วเดียว: หมุน &nbsp; สองนิ้ว: ซูม/เลื่อน &nbsp; แตะชิ้นส่วน: เลือก</div>
 
-<div id="bar">
-  <label class="btn" for="file">เปิดไฟล์โมเดล</label>
-  <input id="file" type="file" accept=".glb,.gltf,.obj">
-  <button id="wire">เส้นโครง</button>
-  <button id="reset">รีเซ็ตกล้อง</button>
+<div id="panel"><header><span id="count">ชิ้นส่วน</span><button id="showall">แสดงทั้งหมด</button></header><div id="list"></div></div>
+
+<div id="dock">
+  <div id="sel" class="row">
+    <button data-mode="translate" class="on">ย้าย</button>
+    <button data-mode="rotate">หมุน</button>
+    <button data-mode="scale">ขยาย</button>
+    <button id="split">แยกชิ้นย่อย</button>
+    <button id="hide">ซ่อน</button>
+    <button id="del" class="danger">ลบ</button>
+    <button id="desel">เลิกเลือก</button>
+  </div>
+  <div class="row">
+    <label class="btn" for="file">เปิดไฟล์โมเดล</label>
+    <input id="file" type="file" accept=".glb,.gltf,.obj">
+    <button id="parts">ชิ้นส่วน</button>
+    <button id="undo">ย้อนกลับ</button>
+    <button id="wire">เส้นโครง</button>
+    <button id="reset">รีเซ็ตกล้อง</button>
+  </div>
 </div>
 <div id="toast"></div>
 
 <script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-  }
-}
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
 </script>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const container = document.getElementById('view');
+const $ = id => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-container.appendChild(renderer.domElement);
+$('view').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x181c22);
-
 const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 1000);
 const HOME = new THREE.Vector3(3.2, 1.8, 3.8);
 camera.position.copy(HOME);
@@ -109,83 +119,237 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x333a44, 1.1));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 sun.position.set(4, 8, 5);
 scene.add(sun);
+scene.add(new THREE.GridHelper(10, 20, 0x4a5462, 0x2c333d));
 
-const grid = new THREE.GridHelper(10, 20, 0x4a5462, 0x2c333d);
-scene.add(grid);
+const material = new THREE.MeshStandardMaterial({ color: 0xffb038, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide });
 
-const material = new THREE.MeshStandardMaterial({
-  color: 0xffb038, roughness: 0.55, metalness: 0.15, flatShading: false, side: THREE.DoubleSide
+let current = null, wire = false, selected = null;
+const undoStack = [];
+
+// ---------- selection + transform ----------
+const transform = new TransformControls(camera, renderer.domElement);
+transform.setSize(1.3);
+scene.add(transform);
+const box = new THREE.BoxHelper(new THREE.Object3D(), 0xffb038);
+box.visible = false;
+scene.add(box);
+
+let gizmoUsed = false, snap = null;
+transform.addEventListener('dragging-changed', e => {
+  controls.enabled = !e.value;
+  if (e.value) {
+    gizmoUsed = true;
+    if (selected) snap = { m: selected, p: selected.position.clone(), q: selected.quaternion.clone(), s: selected.scale.clone() };
+  } else if (snap) {
+    const { m, p, q, s } = snap; snap = null;
+    if (!m.position.equals(p) || !m.quaternion.equals(q) || !m.scale.equals(s)) {
+      undoStack.push(() => { m.position.copy(p); m.quaternion.copy(q); m.scale.copy(s); });
+    }
+  }
 });
 
-let current = null;
-let wire = false;
+function meshes() {
+  const a = [];
+  if (current) current.traverse(o => { if (o.isMesh) a.push(o); });
+  return a;
+}
 
+function select(m) {
+  selected = m;
+  if (m) { transform.attach(m); box.setFromObject(m); box.visible = true; }
+  else { transform.detach(); box.visible = false; }
+  $('sel').classList.toggle('show', !!m);
+  renderPanel();
+}
+
+function updateStats() {
+  let tris = 0;
+  meshes().forEach(o => {
+    if (!o.visible) return;
+    const g = o.geometry;
+    tris += g.index ? g.index.count / 3 : g.attributes.position.count / 3;
+  });
+  $('stats').textContent = '· ' + Math.round(tris).toLocaleString() + ' สามเหลี่ยม';
+}
+
+function renderPanel() {
+  const list = $('list');
+  list.innerHTML = '';
+  const ms = meshes();
+  $('count').textContent = 'ชิ้นส่วน ' + ms.length;
+  ms.forEach((m, i) => {
+    const row = document.createElement('div');
+    row.className = 'part' + (m === selected ? ' sel' : '') + (m.visible ? '' : ' off');
+    const nm = document.createElement('button');
+    nm.className = 'nm';
+    nm.textContent = m.name || ('ชิ้นส่วน ' + (i + 1));
+    nm.onclick = () => { if (m.visible) select(m); };
+    const eye = document.createElement('button');
+    eye.className = 'eye';
+    eye.textContent = m.visible ? 'ซ่อน' : 'แสดง';
+    eye.onclick = () => toggleVisible(m);
+    row.append(nm, eye);
+    list.appendChild(row);
+  });
+}
+
+function toggleVisible(m) {
+  const was = m.visible;
+  m.visible = !was;
+  undoStack.push(() => { m.visible = was; });
+  if (!m.visible && selected === m) select(null);
+  renderPanel(); updateStats();
+}
+
+// ---------- tap to pick ----------
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+const down = new Map();
+let multi = false, t0 = 0;
+const el = renderer.domElement;
+el.addEventListener('pointerdown', e => {
+  down.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (down.size > 1) multi = true; else t0 = performance.now();
+});
+el.addEventListener('pointerup', e => {
+  const d = down.get(e.pointerId);
+  down.delete(e.pointerId);
+  if (d && !multi && !gizmoUsed && performance.now() - t0 < 400 &&
+      Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) pick(e.clientX, e.clientY);
+  if (down.size === 0) { multi = false; gizmoUsed = false; }
+});
+el.addEventListener('pointercancel', e => { down.delete(e.pointerId); if (!down.size) { multi = false; gizmoUsed = false; } });
+
+function pick(x, y) {
+  const r = el.getBoundingClientRect();
+  ptr.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  const hits = ray.intersectObjects(meshes().filter(m => m.visible), false);
+  select(hits.length ? hits[0].object : null);
+}
+
+// ---------- model loading ----------
 function setModel(obj, label, useDefault = true) {
+  select(null);
+  undoStack.length = 0;
   if (current) {
     scene.remove(current);
     current.traverse(o => { if (o.geometry) o.geometry.dispose(); });
   }
-  // center and scale so the model is about 3 units long
-  const box = new THREE.Box3().setFromObject(obj);
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
+  const b = new THREE.Box3().setFromObject(obj);
+  const size = b.getSize(new THREE.Vector3()), center = b.getCenter(new THREE.Vector3());
   const scale = 3 / Math.max(size.x, size.y, size.z, 0.0001);
   obj.position.sub(center);
   const holder = new THREE.Group();
   holder.add(obj);
   holder.scale.setScalar(scale);
-  // sit on the grid
   holder.position.y = (size.y * scale) / 2;
   scene.add(holder);
   current = holder;
-
-  let verts = 0, tris = 0;
   obj.traverse(o => {
     if (o.isMesh) {
       if (useDefault) o.material = material;
       if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
-      verts += o.geometry.attributes.position.count;
-      tris += o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3;
     }
   });
   applyWire();
-  document.getElementById('name').textContent = label;
-  document.getElementById('stats').textContent = '· ' + Math.round(tris).toLocaleString() + ' สามเหลี่ยม';
-  resetCamera();
+  $('name').textContent = label;
+  renderPanel(); updateStats(); resetCamera();
 }
 
 function applyWire() {
   material.wireframe = wire;
-  if (!current) return;
-  current.traverse(o => {
-    if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.wireframe = wire; });
-  });
+  meshes().forEach(o => (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.wireframe = wire; }));
 }
 
 function sampleCar() {
-  // placeholder body so the screen is not empty on first open
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.5, 1.0), material);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.45, 0.9), material);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.5, 1.0), material); body.name = 'ตัวถัง';
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.45, 0.9), material); cabin.name = 'ห้องโดยสาร';
   cabin.position.set(-0.1, 0.48, 0);
   g.add(body, cabin);
   return g;
 }
 
-function resetCamera() {
-  camera.position.copy(HOME);
-  controls.target.set(0, 0.5, 0);
-  controls.update();
-}
+function resetCamera() { camera.position.copy(HOME); controls.target.set(0, 0.5, 0); controls.update(); }
 
 function toast(msg) {
-  const t = document.getElementById('toast');
+  const t = $('toast');
   t.textContent = msg; t.style.display = 'block';
   clearTimeout(toast.id);
-  toast.id = setTimeout(() => (t.style.display = 'none'), 2800);
+  toast.id = setTimeout(() => (t.style.display = 'none'), 3000);
 }
 
-document.getElementById('file').addEventListener('change', async (e) => {
+// ---------- split one mesh into loose pieces ----------
+function splitMesh(m) {
+  if (m.isSkinnedMesh) return toast('โมเดลที่มีโครงกระดูกยังแยกชิ้นไม่ได้');
+  const g = m.geometry, pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv;
+  const idx = g.index ? g.index.array : null;
+  const tris = (idx ? idx.length : pos.count) / 3;
+  const vi = (t, j) => (idx ? idx[t * 3 + j] : t * 3 + j);
+  const keys = new Map(), vid = new Int32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    const k = Math.round(pos.getX(i) * 1e4) + ',' + Math.round(pos.getY(i) * 1e4) + ',' + Math.round(pos.getZ(i) * 1e4);
+    let id = keys.get(k);
+    if (id === undefined) { id = keys.size; keys.set(k, id); }
+    vid[i] = id;
+  }
+  const par = new Int32Array(keys.size);
+  for (let i = 0; i < par.length; i++) par[i] = i;
+  const find = a => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+  for (let t = 0; t < tris; t++) {
+    const a = find(vid[vi(t, 0)]);
+    par[find(vid[vi(t, 1)])] = a;
+    par[find(vid[vi(t, 2)])] = a;
+  }
+  const groups = new Map();
+  for (let t = 0; t < tris; t++) {
+    const r = find(vid[vi(t, 0)]);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r).push(t);
+  }
+  if (groups.size < 2) return toast('ชิ้นนี้ติดกันเป็นชิ้นเดียว แยกไม่ได้');
+  if (groups.size > 400) return toast('แยกได้ ' + groups.size + ' ชิ้น มากเกินไป ยกเลิก');
+
+  m.updateMatrix();
+  const parent = m.parent, made = [];
+  let n = 0;
+  groups.forEach(list => {
+    n++;
+    const P = new Float32Array(list.length * 9);
+    const N = nor ? new Float32Array(list.length * 9) : null;
+    const U = uv ? new Float32Array(list.length * 6) : null;
+    list.forEach((t, ti) => {
+      for (let j = 0; j < 3; j++) {
+        const v = vi(t, j);
+        P[ti * 9 + j * 3] = pos.getX(v); P[ti * 9 + j * 3 + 1] = pos.getY(v); P[ti * 9 + j * 3 + 2] = pos.getZ(v);
+        if (N) { N[ti * 9 + j * 3] = nor.getX(v); N[ti * 9 + j * 3 + 1] = nor.getY(v); N[ti * 9 + j * 3 + 2] = nor.getZ(v); }
+        if (U) { U[ti * 6 + j * 2] = uv.getX(v); U[ti * 6 + j * 2 + 1] = uv.getY(v); }
+      }
+    });
+    const ng = new THREE.BufferGeometry();
+    ng.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    if (N) ng.setAttribute('normal', new THREE.BufferAttribute(N, 3)); else ng.computeVertexNormals();
+    if (U) ng.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+    ng.computeBoundingBox();
+    const c = ng.boundingBox.getCenter(new THREE.Vector3());
+    ng.translate(-c.x, -c.y, -c.z); // pivot at the middle of the piece
+    const nm = new THREE.Mesh(ng, m.material);
+    nm.quaternion.copy(m.quaternion);
+    nm.scale.copy(m.scale);
+    nm.position.copy(c.applyMatrix4(m.matrix));
+    nm.name = (m.name || 'ชิ้นส่วน') + ' - ' + n;
+    made.push(nm);
+  });
+  select(null);
+  parent.remove(m);
+  made.forEach(x => parent.add(x));
+  undoStack.push(() => { made.forEach(x => parent.remove(x)); parent.add(m); });
+  renderPanel(); updateStats();
+  toast('แยกได้ ' + made.length + ' ชิ้น');
+}
+
+// ---------- buttons ----------
+$('file').addEventListener('change', async e => {
   const f = e.target.files[0];
   if (!f) return;
   try {
@@ -198,21 +362,42 @@ document.getElementById('file').addEventListener('change', async (e) => {
       const obj = new OBJLoader().parse(await f.text());
       if (!obj.children.length) throw new Error('ไม่พบโมเดลในไฟล์');
       setModel(obj, f.name, true);
-    } else {
-      throw new Error('รองรับ .glb .gltf .obj');
-    }
-  } catch (err) {
-    toast('เปิดไฟล์ไม่ได้: ' + (err.message || err));
-  }
+    } else throw new Error('รองรับ .glb .gltf .obj');
+  } catch (err) { toast('เปิดไฟล์ไม่ได้: ' + (err.message || err)); }
   e.target.value = '';
 });
 
-document.getElementById('wire').addEventListener('click', (e) => {
-  wire = !wire;
-  applyWire();
-  e.currentTarget.classList.toggle('on', wire);
-});
-document.getElementById('reset').addEventListener('click', resetCamera);
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+  transform.setMode(b.dataset.mode);
+  document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('on', x === b));
+}));
+$('hide').onclick = () => { if (selected) toggleVisible(selected); };
+$('del').onclick = () => {
+  if (!selected) return;
+  const m = selected, p = m.parent;
+  select(null); p.remove(m);
+  undoStack.push(() => { p.add(m); });
+  renderPanel(); updateStats();
+};
+$('split').onclick = () => { if (selected) splitMesh(selected); };
+$('desel').onclick = () => select(null);
+$('parts').onclick = e => { $('panel').classList.toggle('show'); e.currentTarget.classList.toggle('on'); };
+$('showall').onclick = () => {
+  const hidden = meshes().filter(m => !m.visible);
+  if (!hidden.length) return;
+  hidden.forEach(m => { m.visible = true; });
+  undoStack.push(() => hidden.forEach(m => { m.visible = false; }));
+  renderPanel(); updateStats();
+};
+$('undo').onclick = () => {
+  const f = undoStack.pop();
+  if (!f) return toast('ไม่มีอะไรให้ย้อนกลับ');
+  const keep = selected; select(null); f();
+  if (keep && keep.parent && keep.visible) select(keep);
+  renderPanel(); updateStats();
+};
+$('wire').onclick = e => { wire = !wire; applyWire(); e.currentTarget.classList.toggle('on', wire); };
+$('reset').onclick = resetCamera;
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -224,9 +409,9 @@ window.addEventListener('resize', resize);
 resize();
 
 setModel(sampleCar(), 'โมเดลตัวอย่าง');
-
 renderer.setAnimationLoop(() => {
   controls.update();
+  if (selected && box.visible) box.update();
   renderer.render(scene, camera);
 });
 </script>
