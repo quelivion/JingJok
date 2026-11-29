@@ -1,0 +1,15 @@
+{
+  "name": "Car Modeler",
+  "short_name": "Car Modeler",
+  "description": "ปั้นและแก้ไขโมเดลรถ 3D บนมือถือและ iPad",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#181c22",
+  "theme_color": "#181c22",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
