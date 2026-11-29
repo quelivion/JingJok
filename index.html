@@ -67,8 +67,8 @@
 นิ้วเดียว: หมุน &nbsp; สองนิ้ว: ซูม/เลื่อน</div>
 
 <div id="bar">
-  <label class="btn" for="file">เปิดไฟล์ OBJ</label>
-  <input id="file" type="file" accept=".obj,text/plain">
+  <label class="btn" for="file">เปิดไฟล์โมเดล</label>
+  <input id="file" type="file" accept=".glb,.gltf,.obj">
   <button id="wire">เส้นโครง</button>
   <button id="reset">รีเซ็ตกล้อง</button>
 </div>
@@ -86,6 +86,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const container = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -119,7 +120,7 @@ const material = new THREE.MeshStandardMaterial({
 let current = null;
 let wire = false;
 
-function setModel(obj, label) {
+function setModel(obj, label, useDefault = true) {
   if (current) {
     scene.remove(current);
     current.traverse(o => { if (o.geometry) o.geometry.dispose(); });
@@ -141,15 +142,24 @@ function setModel(obj, label) {
   let verts = 0, tris = 0;
   obj.traverse(o => {
     if (o.isMesh) {
-      o.material = material;
+      if (useDefault) o.material = material;
       if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
       verts += o.geometry.attributes.position.count;
       tris += o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3;
     }
   });
+  applyWire();
   document.getElementById('name').textContent = label;
   document.getElementById('stats').textContent = '· ' + Math.round(tris).toLocaleString() + ' สามเหลี่ยม';
   resetCamera();
+}
+
+function applyWire() {
+  material.wireframe = wire;
+  if (!current) return;
+  current.traverse(o => {
+    if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.wireframe = wire; });
+  });
 }
 
 function sampleCar() {
@@ -179,19 +189,27 @@ document.getElementById('file').addEventListener('change', async (e) => {
   const f = e.target.files[0];
   if (!f) return;
   try {
-    const text = await f.text();
-    const obj = new OBJLoader().parse(text);
-    if (!obj.children.length) throw new Error('ไม่พบโมเดลในไฟล์');
-    setModel(obj, f.name);
+    const ext = f.name.split('.').pop().toLowerCase();
+    if (ext === 'glb' || ext === 'gltf') {
+      const buf = await f.arrayBuffer();
+      const gltf = await new Promise((ok, fail) => new GLTFLoader().parse(buf, '', ok, fail));
+      setModel(gltf.scene, f.name, false);
+    } else if (ext === 'obj') {
+      const obj = new OBJLoader().parse(await f.text());
+      if (!obj.children.length) throw new Error('ไม่พบโมเดลในไฟล์');
+      setModel(obj, f.name, true);
+    } else {
+      throw new Error('รองรับ .glb .gltf .obj');
+    }
   } catch (err) {
-    toast('เปิดไฟล์ไม่ได้: ' + err.message + ' (ต้องเป็นไฟล์ .obj)');
+    toast('เปิดไฟล์ไม่ได้: ' + (err.message || err));
   }
   e.target.value = '';
 });
 
 document.getElementById('wire').addEventListener('click', (e) => {
   wire = !wire;
-  material.wireframe = wire;
+  applyWire();
   e.currentTarget.classList.toggle('on', wire);
 });
 document.getElementById('reset').addEventListener('click', resetCamera);
