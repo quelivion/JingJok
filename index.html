@@ -55,15 +55,27 @@
   .part.sel .nm { color:var(--accent); font-weight:600; }
   .part .eye { border:0; background:none; min-width:46px; }
   .part.off .nm { opacity:.4; }
+  #menu { position:fixed; left:10px; top:calc(70px + env(safe-area-inset-top,0px)); width:min(290px,80vw); background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px; display:none; flex-direction:column; gap:6px; }
+  #menu.show { display:flex; }
+  #menu small { color:#9aa5b4; font-size:12px; line-height:1.5; margin:0 2px 6px; }
+  #menu button { justify-content:flex-start; }
   #toast { position:fixed; left:50%; top:38%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--accent); padding:12px 16px; border-radius:12px; font-size:14px; max-width:85vw; display:none; text-align:center; }
 </style>
 </head>
 <body>
 <div id="view"></div>
-<div id="info"><b id="name">โมเดลตัวอย่าง</b> <span id="stats"></span><br>
+<div id="info"><b id="name">โมเดลตัวอย่าง</b> <span id="stats"></span> <span id="savedAt"></span><br>
 นิ้วเดียว: หมุน &nbsp; สองนิ้ว: ซูม/เลื่อน &nbsp; แตะชิ้นส่วน: เลือก</div>
 
 <div id="panel"><header><span id="count">ชิ้นส่วน</span><button id="showall">แสดงทั้งหมด</button></header><div id="list"></div></div>
+
+<div id="menu">
+  <button id="saveProj">บันทึกโปรเจกต์ (.glb)</button>
+  <small>เก็บทุกชิ้นรวมที่ซ่อนไว้ เปิดกลับมาแก้ต่อได้</small>
+  <button id="expGlb">ส่งออก .glb</button>
+  <button id="expObj">ส่งออก .obj</button>
+  <small>ส่งออกเฉพาะชิ้นที่มองเห็น ใช้ต่อใน Blender ได้ แอพเซฟงานล่าสุดไว้ในเครื่องให้เอง แต่เบราว์เซอร์อาจลบได้ จึงควรกดบันทึกโปรเจกต์เก็บไว้ด้วย</small>
+</div>
 
 <div id="dock">
   <div id="sel" class="row">
@@ -79,6 +91,7 @@
     <label class="btn" for="file">เปิดไฟล์โมเดล</label>
     <input id="file" type="file" accept=".glb,.gltf,.obj">
     <button id="parts">ชิ้นส่วน</button>
+    <button id="save">บันทึก</button>
     <button id="undo">ย้อนกลับ</button>
     <button id="wire">เส้นโครง</button>
     <button id="reset">รีเซ็ตกล้อง</button>
@@ -98,6 +111,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
 
 const $ = id => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -123,7 +138,7 @@ scene.add(new THREE.GridHelper(10, 20, 0x4a5462, 0x2c333d));
 
 const material = new THREE.MeshStandardMaterial({ color: 0xffb038, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide });
 
-let current = null, wire = false, selected = null;
+let current = null, inner = null, isSample = true, wire = false, selected = null;
 const undoStack = [];
 
 // ---------- selection + transform ----------
@@ -144,6 +159,7 @@ transform.addEventListener('dragging-changed', e => {
     const { m, p, q, s } = snap; snap = null;
     if (!m.position.equals(p) || !m.quaternion.equals(q) || !m.scale.equals(s)) {
       undoStack.push(() => { m.position.copy(p); m.quaternion.copy(q); m.scale.copy(s); });
+      scheduleSave();
     }
   }
 });
@@ -198,7 +214,7 @@ function toggleVisible(m) {
   m.visible = !was;
   undoStack.push(() => { m.visible = was; });
   if (!m.visible && selected === m) select(null);
-  renderPanel(); updateStats();
+  renderPanel(); updateStats(); scheduleSave();
 }
 
 // ---------- tap to pick ----------
@@ -228,7 +244,7 @@ function pick(x, y) {
 }
 
 // ---------- model loading ----------
-function setModel(obj, label, useDefault = true) {
+function setModel(obj, label, useDefault = true, sample = false) {
   select(null);
   undoStack.length = 0;
   if (current) {
@@ -245,15 +261,18 @@ function setModel(obj, label, useDefault = true) {
   holder.position.y = (size.y * scale) / 2;
   scene.add(holder);
   current = holder;
+  inner = obj;
+  isSample = sample;
   obj.traverse(o => {
     if (o.isMesh) {
+      if (o.userData && o.userData.hidden) o.visible = false;
       if (useDefault) o.material = material;
       if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
     }
   });
   applyWire();
   $('name').textContent = label;
-  renderPanel(); updateStats(); resetCamera();
+  renderPanel(); updateStats(); resetCamera(); scheduleSave();
 }
 
 function applyWire() {
@@ -344,7 +363,7 @@ function splitMesh(m) {
   parent.remove(m);
   made.forEach(x => parent.add(x));
   undoStack.push(() => { made.forEach(x => parent.remove(x)); parent.add(m); });
-  renderPanel(); updateStats();
+  renderPanel(); updateStats(); scheduleSave();
   toast('แยกได้ ' + made.length + ' ชิ้น');
 }
 
@@ -355,8 +374,7 @@ $('file').addEventListener('change', async e => {
   try {
     const ext = f.name.split('.').pop().toLowerCase();
     if (ext === 'glb' || ext === 'gltf') {
-      const buf = await f.arrayBuffer();
-      const gltf = await new Promise((ok, fail) => new GLTFLoader().parse(buf, '', ok, fail));
+      const gltf = await parseGLB(await f.arrayBuffer());
       setModel(gltf.scene, f.name, false);
     } else if (ext === 'obj') {
       const obj = new OBJLoader().parse(await f.text());
@@ -377,27 +395,95 @@ $('del').onclick = () => {
   const m = selected, p = m.parent;
   select(null); p.remove(m);
   undoStack.push(() => { p.add(m); });
-  renderPanel(); updateStats();
+  renderPanel(); updateStats(); scheduleSave();
 };
 $('split').onclick = () => { if (selected) splitMesh(selected); };
 $('desel').onclick = () => select(null);
-$('parts').onclick = e => { $('panel').classList.toggle('show'); e.currentTarget.classList.toggle('on'); };
+$('parts').onclick = e => { $('menu').classList.remove('show'); $('save').classList.remove('on'); $('panel').classList.toggle('show'); e.currentTarget.classList.toggle('on'); };
+$('save').onclick = e => { $('panel').classList.remove('show'); $('parts').classList.remove('on'); $('menu').classList.toggle('show'); e.currentTarget.classList.toggle('on'); };
 $('showall').onclick = () => {
   const hidden = meshes().filter(m => !m.visible);
   if (!hidden.length) return;
   hidden.forEach(m => { m.visible = true; });
   undoStack.push(() => hidden.forEach(m => { m.visible = false; }));
-  renderPanel(); updateStats();
+  renderPanel(); updateStats(); scheduleSave();
 };
 $('undo').onclick = () => {
   const f = undoStack.pop();
   if (!f) return toast('ไม่มีอะไรให้ย้อนกลับ');
   const keep = selected; select(null); f();
   if (keep && keep.parent && keep.visible) select(keep);
-  renderPanel(); updateStats();
+  renderPanel(); updateStats(); scheduleSave();
 };
 $('wire').onclick = e => { wire = !wire; applyWire(); e.currentTarget.classList.toggle('on', wire); };
 $('reset').onclick = resetCamera;
+
+// ---------- save / export / autosave ----------
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const parseGLB = buf => new Promise((ok, fail) => new GLTFLoader().parse(buf, '', ok, fail));
+
+function toGLB(onlyVisible) {
+  meshes().forEach(m => { m.userData.hidden = !m.visible; });
+  return new Promise((ok, fail) => new GLTFExporter().parse(inner, ok, fail, { binary: true, onlyVisible }));
+}
+
+function toOBJ() {
+  const s = current.scale.clone(), p = current.position.clone();
+  current.scale.set(1, 1, 1); current.position.set(0, 0, 0); current.updateMatrixWorld(true);
+  const swaps = meshes().filter(m => !m.visible).map(m => { const g = m.geometry; m.geometry = new THREE.BufferGeometry(); return [m, g]; });
+  try { return new OBJExporter().parse(inner); }
+  finally {
+    swaps.forEach(([m, g]) => { m.geometry = g; });
+    current.scale.copy(s); current.position.copy(p); current.updateMatrixWorld(true);
+  }
+}
+
+function baseName() {
+  return ($('name').textContent || 'model').replace(/\.[^.]+$/, '').replace(/-project$/, '').replace(/[^\w\u0E00-\u0E7F-]+/g, '_') || 'model';
+}
+
+async function saveFile(blob, filename) {
+  const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+  if (isIOS && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+async function run(fn) {
+  try { await fn(); } catch (e) { toast('ทำไม่สำเร็จ: ' + (e.message || e)); }
+}
+$('saveProj').onclick = () => run(async () => saveFile(new Blob([await toGLB(false)], { type: 'model/gltf-binary' }), baseName() + '-project.glb'));
+$('expGlb').onclick = () => run(async () => saveFile(new Blob([await toGLB(true)], { type: 'model/gltf-binary' }), baseName() + '.glb'));
+$('expObj').onclick = () => run(async () => saveFile(new Blob([toOBJ()], { type: 'text/plain' }), baseName() + '.obj'));
+
+const dbp = new Promise((ok, fail) => {
+  const r = indexedDB.open('carmodeler', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kv');
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => fail(r.error);
+});
+const kv = {
+  async get(k) { const db = await dbp; return new Promise((ok, f) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => f(q.error); }); },
+  async set(k, v) { const db = await dbp; return new Promise((ok, f) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = () => f(t.error); }); }
+};
+
+let saveTimer;
+function scheduleSave() {
+  if (isSample || !inner) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try {
+      const buf = await toGLB(false);
+      await kv.set('last', { name: $('name').textContent, buf });
+      $('savedAt').textContent = '· เซฟอัตโนมัติ ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { $('savedAt').textContent = '· เซฟอัตโนมัติไม่ได้'; }
+  }, 1200);
+}
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -408,7 +494,19 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-setModel(sampleCar(), 'โมเดลตัวอย่าง');
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+(async () => {
+  try {
+    const rec = await kv.get('last');
+    if (rec && rec.buf) {
+      const gltf = await parseGLB(rec.buf);
+      setModel(gltf.scene, rec.name, false);
+      toast('เปิดงานล่าสุดที่เซฟไว้ให้แล้ว');
+      return;
+    }
+  } catch (e) {}
+  setModel(sampleCar(), 'โมเดลตัวอย่าง', true, true);
+})();
 renderer.setAnimationLoop(() => {
   controls.update();
   if (selected && box.visible) box.update();
