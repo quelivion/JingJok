@@ -48,7 +48,11 @@
   }
   #panel.show { display:block; }
   #panel header { display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); font-size:13px; color:#9aa5b4; position:sticky; top:0; background:var(--panel); }
-  #panel header button { min-height:34px; padding:4px 10px; font-size:13px; }
+  #panel header button { min-height:34px; padding:4px 8px; font-size:12px; }
+  #lasso { position:fixed; inset:0; pointer-events:none; }
+  #sel.multi [data-mode], #sel.multi #split { display:none; }
+  #selcount { align-self:center; color:var(--accent); font-size:14px; padding:0 4px; }
+  #selcount:empty { display:none; }
   .part { display:flex; align-items:center; border-bottom:1px solid var(--line); }
   .part:last-child { border-bottom:0; }
   .part .nm { flex:1; text-align:left; justify-content:flex-start; border:0; border-radius:0; background:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; display:block; line-height:34px; }
@@ -65,9 +69,10 @@
 <body>
 <div id="view"></div>
 <div id="info"><b id="name">โมเดลตัวอย่าง</b> <span id="stats"></span> <span id="savedAt"></span><br>
-นิ้วเดียว: หมุน &nbsp; สองนิ้ว: ซูม/เลื่อน &nbsp; แตะชิ้นส่วน: เลือก</div>
+<span id="hint">นิ้วเดียว: หมุน &nbsp; สองนิ้ว: ซูม/เลื่อน &nbsp; แตะชิ้นส่วน: เลือก</span></div>
+<canvas id="lasso"></canvas>
 
-<div id="panel"><header><span id="count">ชิ้นส่วน</span><button id="showall">แสดงทั้งหมด</button></header><div id="list"></div></div>
+<div id="panel"><header><span id="count">ชิ้นส่วน</span><span><button id="selall">เลือกทั้งหมด</button> <button id="showall">แสดงทั้งหมด</button></span></header><div id="list"></div></div>
 
 <div id="menu">
   <button id="saveProj">บันทึกโปรเจกต์ (.glb)</button>
@@ -79,6 +84,7 @@
 
 <div id="dock">
   <div id="sel" class="row">
+    <span id="selcount"></span>
     <button data-mode="translate" class="on">ย้าย</button>
     <button data-mode="rotate">หมุน</button>
     <button data-mode="scale">ขยาย</button>
@@ -90,6 +96,7 @@
   <div class="row">
     <label class="btn" for="file">เปิดไฟล์โมเดล</label>
     <input id="file" type="file" accept=".glb,.gltf,.obj">
+    <button id="lassoBtn">คลุมเลือก</button>
     <button id="parts">ชิ้นส่วน</button>
     <button id="save">บันทึก</button>
     <button id="undo">ย้อนกลับ</button>
@@ -144,9 +151,9 @@ const undoStack = [];
 const transform = new TransformControls(camera, renderer.domElement);
 transform.setSize(1.3);
 scene.add(transform);
-const box = new THREE.BoxHelper(new THREE.Object3D(), 0xffb038);
-box.visible = false;
-scene.add(box);
+const boxes = new THREE.Group();
+scene.add(boxes);
+let selection = [], lassoMode = false;
 
 let gizmoUsed = false, snap = null;
 transform.addEventListener('dragging-changed', e => {
@@ -169,13 +176,27 @@ function meshes() {
   return a;
 }
 
-function select(m) {
-  selected = m;
-  if (m) { transform.attach(m); box.setFromObject(m); box.visible = true; }
-  else { transform.detach(); box.visible = false; }
-  $('sel').classList.toggle('show', !!m);
+function refreshTransform() {
+  if (!lassoMode && selected) transform.attach(selected); else transform.detach();
+}
+
+function setSelection(arr) {
+  selection = arr;
+  selected = arr.length === 1 ? arr[0] : null;
+  boxes.clear();
+  if (arr.length <= 80) arr.forEach(m => boxes.add(new THREE.BoxHelper(m, 0xffb038)));
+  else {
+    const bb = new THREE.Box3();
+    arr.forEach(m => bb.expandByObject(m));
+    boxes.add(new THREE.Box3Helper(bb, 0xffb038));
+  }
+  refreshTransform();
+  $('sel').classList.toggle('show', arr.length > 0);
+  $('sel').classList.toggle('multi', arr.length > 1);
+  $('selcount').textContent = arr.length > 1 ? 'เลือก ' + arr.length + ' ชิ้น' : '';
   renderPanel();
 }
+const select = m => setSelection(m ? [m] : []);
 
 function updateStats() {
   let tris = 0;
@@ -194,7 +215,7 @@ function renderPanel() {
   $('count').textContent = 'ชิ้นส่วน ' + ms.length;
   ms.forEach((m, i) => {
     const row = document.createElement('div');
-    row.className = 'part' + (m === selected ? ' sel' : '') + (m.visible ? '' : ' off');
+    row.className = 'part' + (selection.includes(m) ? ' sel' : '') + (m.visible ? '' : ' off');
     const nm = document.createElement('button');
     nm.className = 'nm';
     nm.textContent = m.name || ('ชิ้นส่วน ' + (i + 1));
@@ -212,34 +233,118 @@ function toggleVisible(m) {
   const was = m.visible;
   m.visible = !was;
   undoStack.push(() => { m.visible = was; });
-  if (!m.visible && selected === m) select(null);
+  if (!m.visible && selection.includes(m)) setSelection(selection.filter(x => x !== m));
   renderPanel(); updateStats(); scheduleSave();
 }
 
-// ---------- tap to pick ----------
+function hideSelection() {
+  const list = selection.filter(m => m.visible);
+  if (!list.length) return;
+  list.forEach(m => { m.visible = false; });
+  undoStack.push(() => list.forEach(m => { m.visible = true; }));
+  setSelection([]); updateStats(); scheduleSave();
+}
+
+function deleteSelection() {
+  const items = selection.filter(m => m.parent).map(m => [m, m.parent]);
+  if (!items.length) return;
+  setSelection([]);
+  items.forEach(([m, p]) => p.remove(m));
+  undoStack.push(() => items.forEach(([m, p]) => p.add(m)));
+  renderPanel(); updateStats(); scheduleSave();
+  toast('ลบ ' + items.length + ' ชิ้น ถ้าพลาดกด "ย้อนกลับ" เพื่อกู้คืน');
+}
+
+// ---------- tap to pick + lasso ----------
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
 const down = new Map();
-let multi = false, t0 = 0;
+let multi = false, t0 = 0, lasso = null;
 const el = renderer.domElement;
+const lc = $('lasso'), lctx = lc.getContext('2d');
+
+function drawLasso() {
+  lctx.clearRect(0, 0, lc.width, lc.height);
+  if (!lasso || lasso.length < 2) return;
+  lctx.beginPath();
+  lctx.moveTo(lasso[0].x, lasso[0].y);
+  for (let i = 1; i < lasso.length; i++) lctx.lineTo(lasso[i].x, lasso[i].y);
+  lctx.closePath();
+  lctx.fillStyle = 'rgba(255,176,56,.14)'; lctx.fill();
+  lctx.setLineDash([8, 6]); lctx.lineWidth = 2; lctx.strokeStyle = '#ffb038'; lctx.stroke();
+}
+const clearLasso = () => lctx.clearRect(0, 0, lc.width, lc.height);
+
+function pathSize(pts) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  pts.forEach(q => { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); });
+  return Math.hypot(x1 - x0, y1 - y0);
+}
+function inPoly(x, y, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+function lassoSelect(pts) {
+  const r = el.getBoundingClientRect(), v = new THREE.Vector3(), bb = new THREE.Box3(), found = [];
+  meshes().forEach(m => {
+    if (!m.visible) return;
+    bb.setFromObject(m);
+    if (bb.isEmpty()) return;
+    bb.getCenter(v).project(camera);
+    if (v.z < -1 || v.z > 1) return;
+    if (inPoly(r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height, pts)) found.push(m);
+  });
+  if (!found.length) return toast('ไม่พบชิ้นส่วนในวงที่คลุม ลองคลุมให้ครอบตรงกลางชิ้น');
+  setSelection(found);
+}
+
 el.addEventListener('pointerdown', e => {
   down.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (down.size > 1) multi = true; else t0 = performance.now();
+  if (down.size > 1) { multi = true; lasso = null; clearLasso(); }
+  else { t0 = performance.now(); if (lassoMode) lasso = [{ x: e.clientX, y: e.clientY }]; }
+});
+el.addEventListener('pointermove', e => {
+  if (lasso && down.size === 1) { lasso.push({ x: e.clientX, y: e.clientY }); drawLasso(); }
 });
 el.addEventListener('pointerup', e => {
   const d = down.get(e.pointerId);
   down.delete(e.pointerId);
-  if (d && !multi && !gizmoUsed && performance.now() - t0 < 400 &&
-      Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) pick(e.clientX, e.clientY);
+  const pts = lasso; lasso = null; clearLasso();
+  if (d && !multi && !gizmoUsed) {
+    if (pts && pts.length > 6 && pathSize(pts) > 40) lassoSelect(pts);
+    else if (performance.now() - t0 < 400 && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) pick(e.clientX, e.clientY);
+  }
   if (down.size === 0) { multi = false; gizmoUsed = false; }
 });
-el.addEventListener('pointercancel', e => { down.delete(e.pointerId); if (!down.size) { multi = false; gizmoUsed = false; } });
+el.addEventListener('pointercancel', e => {
+  down.delete(e.pointerId); lasso = null; clearLasso();
+  if (!down.size) { multi = false; gizmoUsed = false; }
+});
 
 function pick(x, y) {
   const r = el.getBoundingClientRect();
   ptr.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
   const hits = ray.intersectObjects(meshes().filter(m => m.visible), false);
-  select(hits.length ? hits[0].object : null);
+  const m = hits.length ? hits[0].object : null;
+  if (lassoMode) {
+    if (m) setSelection(selection.includes(m) ? selection.filter(q => q !== m) : selection.concat(m));
+  } else select(m);
+}
+
+function setLasso(on) {
+  lassoMode = on;
+  controls.touches.ONE = on ? -1 : THREE.TOUCH.ROTATE;
+  controls.mouseButtons.LEFT = on ? -1 : THREE.MOUSE.ROTATE;
+  $('lassoBtn').classList.toggle('on', on);
+  $('hint').textContent = on
+    ? 'โหมดคลุม: ลากนิ้วเป็นวงรอบกลางชิ้นส่วนที่ต้องการ แตะชิ้นเพื่อเพิ่ม/เอาออก สองนิ้ว: ซูม'
+    : 'นิ้วเดียว: หมุน   สองนิ้ว: ซูม/เลื่อน   แตะชิ้นส่วน: เลือก';
+  refreshTransform();
 }
 
 // ---------- model loading ----------
@@ -388,14 +493,8 @@ document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click'
   transform.setMode(b.dataset.mode);
   document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('on', x === b));
 }));
-$('hide').onclick = () => { if (selected) toggleVisible(selected); };
-$('del').onclick = () => {
-  if (!selected) return;
-  const m = selected, p = m.parent;
-  select(null); p.remove(m);
-  undoStack.push(() => { p.add(m); });
-  renderPanel(); updateStats(); scheduleSave();
-};
+$('hide').onclick = hideSelection;
+$('del').onclick = deleteSelection;
 $('split').onclick = () => { if (selected) splitMesh(selected); };
 $('desel').onclick = () => select(null);
 $('parts').onclick = e => { $('menu').classList.remove('show'); $('save').classList.remove('on'); $('panel').classList.toggle('show'); e.currentTarget.classList.toggle('on'); };
@@ -410,10 +509,13 @@ $('showall').onclick = () => {
 $('undo').onclick = () => {
   const f = undoStack.pop();
   if (!f) return toast('ไม่มีอะไรให้ย้อนกลับ');
-  const keep = selected; select(null); f();
-  if (keep && keep.parent && keep.visible) select(keep);
-  renderPanel(); updateStats(); scheduleSave();
+  const keep = selection.slice();
+  setSelection([]); f();
+  setSelection(keep.filter(m => m.parent && m.visible));
+  updateStats(); scheduleSave();
 };
+$('lassoBtn').onclick = () => setLasso(!lassoMode);
+$('selall').onclick = () => setSelection(meshes().filter(m => m.visible));
 $('wire').onclick = e => { wire = !wire; applyWire(); e.currentTarget.classList.toggle('on', wire); };
 $('reset').onclick = resetCamera;
 
@@ -521,6 +623,7 @@ function scheduleSave() {
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h);
+  lc.width = w; lc.height = h;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -542,7 +645,7 @@ try { navigator.storage && navigator.storage.persist && navigator.storage.persis
 })();
 renderer.setAnimationLoop(() => {
   controls.update();
-  if (selected && box.visible) box.update();
+  boxes.children.forEach(b => b.update && b.update());
   renderer.render(scene, camera);
 });
 </script>
