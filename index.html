@@ -112,7 +112,6 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
 
 const $ = id => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -430,10 +429,40 @@ function toGLB(onlyVisible) {
 function toOBJ() {
   const s = current.scale.clone(), p = current.position.clone();
   current.scale.set(1, 1, 1); current.position.set(0, 0, 0); current.updateMatrixWorld(true);
-  const swaps = meshes().filter(m => !m.visible).map(m => { const g = m.geometry; m.geometry = new THREE.BufferGeometry(); return [m, g]; });
-  try { return new OBJExporter().parse(inner); }
-  finally {
-    swaps.forEach(([m, g]) => { m.geometry = g; });
+  try {
+    const out = ['# Car Modeler'];
+    const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
+    let vo = 1, to = 1, no = 1, count = 0;
+    meshes().filter(m => m.visible && m.geometry.attributes.position).forEach(m => {
+      const g = m.geometry, pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv;
+      const flip = m.matrixWorld.determinant() < 0;
+      nm.getNormalMatrix(m.matrixWorld);
+      out.push('o ' + (m.name || 'part').replace(/\s+/g, '_'));
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        out.push('v ' + v.x.toFixed(5) + ' ' + v.y.toFixed(5) + ' ' + v.z.toFixed(5));
+      }
+      if (uv) for (let i = 0; i < uv.count; i++) out.push('vt ' + uv.getX(i).toFixed(5) + ' ' + uv.getY(i).toFixed(5));
+      if (nor) for (let i = 0; i < nor.count; i++) {
+        n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
+        out.push('vn ' + n.x.toFixed(5) + ' ' + n.y.toFixed(5) + ' ' + n.z.toFixed(5));
+      }
+      const idx = g.index ? g.index.array : null;
+      const total = idx ? idx.length : pos.count;
+      const ref = k => {
+        const a = vo + k, b = to + k, c = no + k;
+        return uv && nor ? a + '/' + b + '/' + c : uv ? a + '/' + b : nor ? a + '//' + c : '' + a;
+      };
+      for (let i = 0; i + 2 < total; i += 3) {
+        const k0 = idx ? idx[i] : i, k1 = idx ? idx[i + 1] : i + 1, k2 = idx ? idx[i + 2] : i + 2;
+        out.push('f ' + ref(k0) + ' ' + ref(flip ? k2 : k1) + ' ' + ref(flip ? k1 : k2));
+      }
+      vo += pos.count; if (uv) to += uv.count; if (nor) no += nor.count;
+      count++;
+    });
+    if (!count) throw new Error('ไม่มีชิ้นที่มองเห็นให้ส่งออก');
+    return { text: out.join('\n') + '\n', count };
+  } finally {
     current.scale.copy(s); current.position.copy(p); current.updateMatrixWorld(true);
   }
 }
@@ -459,7 +488,11 @@ async function run(fn) {
 }
 $('saveProj').onclick = () => run(async () => saveFile(new Blob([await toGLB(false)], { type: 'model/gltf-binary' }), baseName() + '-project.glb'));
 $('expGlb').onclick = () => run(async () => saveFile(new Blob([await toGLB(true)], { type: 'model/gltf-binary' }), baseName() + '.glb'));
-$('expObj').onclick = () => run(async () => saveFile(new Blob([toOBJ()], { type: 'text/plain' }), baseName() + '.obj'));
+$('expObj').onclick = () => run(async () => {
+  const r = toOBJ();
+  await saveFile(new Blob([r.text], { type: 'model/obj' }), baseName() + '.obj');
+  toast('ส่งออก OBJ แล้ว ' + r.count + ' ชิ้น');
+});
 
 const dbp = new Promise((ok, fail) => {
   const r = indexedDB.open('carmodeler', 1);
