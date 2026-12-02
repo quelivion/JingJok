@@ -53,16 +53,32 @@
   #sel.multi [data-mode], #sel.multi #split { display:none; }
   #selcount { align-self:center; color:var(--accent); font-size:14px; padding:0 4px; }
   #selcount:empty { display:none; }
+  button.primary { background:var(--accent); color:#1b1304; border-color:var(--accent); font-weight:700; gap:6px; }
+  button.primary:active { background:#e89a1f; }
+  button svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  #sel.multi #goEdit { display:none; }
+  #edit { display:none; width:min(100%,660px); flex-direction:column; gap:8px; padding:8px; background:rgba(35,41,50,.94); border:1px solid var(--line); border-radius:22px; backdrop-filter:blur(10px); }
+  #edit.show { display:flex; }
+  .seg { display:flex; align-self:center; gap:3px; padding:3px; background:#14181d; border-radius:14px; }
+  .seg button { min-height:36px; padding:4px 24px; border:0; background:none; border-radius:11px; }
+  .seg button.on { background:var(--accent); color:#1b1304; font-weight:700; }
+  .tools { display:flex; gap:6px; overflow-x:auto; touch-action:pan-x; scrollbar-width:none; padding-bottom:2px; }
+  .tools::-webkit-scrollbar { display:none; }
+  .tool { flex:0 0 auto; width:62px; min-height:60px; flex-direction:column; gap:3px; padding:8px 2px 6px; font-size:11px; border-radius:16px; }
+  .tool.act { color:#ffd48a; }
+  .tool.on { background:var(--accent); color:#1b1304; border-color:var(--accent); font-weight:700; }
+  .sep { flex:0 0 1px; background:var(--line); margin:6px 2px; }
+  #eInfo { text-align:center; font-size:12px; color:#9aa5b4; }
   .part { display:flex; align-items:center; border-bottom:1px solid var(--line); }
   .part:last-child { border-bottom:0; }
   .part .nm { flex:1; text-align:left; justify-content:flex-start; border:0; border-radius:0; background:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; display:block; line-height:34px; }
   .part.sel .nm { color:var(--accent); font-weight:600; }
   .part .eye { border:0; background:none; min-width:46px; }
   .part.off .nm { opacity:.4; }
-  #menu { position:fixed; left:10px; top:calc(70px + env(safe-area-inset-top,0px)); width:min(290px,80vw); background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px; display:none; flex-direction:column; gap:6px; }
-  #menu.show { display:flex; }
-  #menu small { color:#9aa5b4; font-size:12px; line-height:1.5; margin:0 2px 6px; }
-  #menu button { justify-content:flex-start; }
+  #menu, #shapes { position:fixed; left:10px; top:calc(70px + env(safe-area-inset-top,0px)); width:min(290px,80vw); background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px; display:none; flex-direction:column; gap:6px; }
+  #menu.show, #shapes.show { display:flex; }
+  #menu small, #shapes small { color:#9aa5b4; font-size:12px; line-height:1.5; margin:0 2px 6px; }
+  #menu button, #shapes button { justify-content:flex-start; }
   #toast { position:fixed; left:50%; top:38%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--accent); padding:12px 16px; border-radius:12px; font-size:14px; max-width:85vw; display:none; text-align:center; }
 </style>
 </head>
@@ -82,9 +98,17 @@
   <small>ส่งออกเฉพาะชิ้นที่มองเห็น ใช้ต่อใน Blender ได้ แอพเซฟงานล่าสุดไว้ในเครื่องให้เอง แต่เบราว์เซอร์อาจลบได้ จึงควรกดบันทึกโปรเจกต์เก็บไว้ด้วย</small>
 </div>
 
+<div id="shapes">
+  <button data-shape="box">กล่อง</button>
+  <button data-shape="sphere">ทรงกลม</button>
+  <button data-shape="cyl">ทรงกระบอก</button>
+  <small>เพิ่มเป็นชิ้นใหม่เหนือโมเดล แล้วใช้ ย้าย/หมุน/ขยาย หรือ "แก้ไขรูปทรง" ต่อได้</small>
+</div>
+
 <div id="dock">
   <div id="sel" class="row">
     <span id="selcount"></span>
+    <button id="goEdit" class="primary" data-i="pencil">แก้ไขรูปทรง</button>
     <button data-mode="translate" class="on">ย้าย</button>
     <button data-mode="rotate">หมุน</button>
     <button data-mode="scale">ขยาย</button>
@@ -93,10 +117,31 @@
     <button id="del" class="danger">ลบ</button>
     <button id="desel">เลิกเลือก</button>
   </div>
+  <div id="edit">
+    <div class="seg"><button id="mFace" class="on">หน้า</button><button id="mVert">จุด</button></div>
+    <div class="tools">
+      <button class="tool on" data-emode="translate" data-i="move"><span>ย้าย</span></button>
+      <button class="tool" data-emode="rotate" data-i="rotate"><span>หมุน</span></button>
+      <button class="tool" data-emode="scale" data-i="scale"><span>ขยาย</span></button>
+      <i class="sep"></i>
+      <button class="tool act" id="eExtrude" data-i="extrude"><span>ดันออก</span></button>
+      <button class="tool act" id="eSplit" data-i="subdiv"><span>ซอยเส้น</span></button>
+      <button class="tool act" id="eMerge" data-i="merge"><span>รวมจุด</span></button>
+      <button class="tool act" id="eSmooth" data-i="smooth"><span>ทำเรียบ</span></button>
+      <button class="tool act" id="eFill" data-i="fill"><span>ปิดรู</span></button>
+      <button class="tool act" id="eDel" data-i="del"><span>ลบ</span></button>
+      <i class="sep"></i>
+      <button class="tool lassoT" id="eLasso" data-i="lasso"><span>คลุม</span></button>
+      <button class="tool" id="eShade" data-i="shade"><span>เรียบ</span></button>
+      <button class="tool primary" id="eDone" data-i="done"><span>เสร็จ</span></button>
+    </div>
+    <div id="eInfo"></div>
+  </div>
   <div class="row">
     <label class="btn" for="file">เปิดไฟล์โมเดล</label>
     <input id="file" type="file" accept=".glb,.gltf,.obj">
-    <button id="lassoBtn">คลุมเลือก</button>
+    <button id="lassoBtn" class="lassoT">คลุมเลือก</button>
+    <button id="shapesBtn">เพิ่มรูปทรง</button>
     <button id="parts">ชิ้นส่วน</button>
     <button id="save">บันทึก</button>
     <button id="undo">ย้อนกลับ</button>
@@ -144,7 +189,7 @@ scene.add(new THREE.GridHelper(10, 20, 0x4a5462, 0x2c333d));
 
 const material = new THREE.MeshStandardMaterial({ color: 0xffb038, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide });
 
-let current = null, inner = null, isSample = true, wire = false, selected = null;
+let current = null, inner = null, isSample = true, wire = false, selected = null, edit = null;
 const undoStack = [];
 
 // ---------- selection + transform ----------
@@ -158,6 +203,7 @@ let selection = [], lassoMode = false;
 let gizmoUsed = false, snap = null;
 transform.addEventListener('dragging-changed', e => {
   controls.enabled = !e.value;
+  if (edit) { if (e.value) gizmoUsed = true; return editDrag(e.value); }
   if (e.value) {
     gizmoUsed = true;
     if (selected) snap = { m: selected, p: selected.position.clone(), q: selected.quaternion.clone(), s: selected.scale.clone() };
@@ -177,6 +223,7 @@ function meshes() {
 }
 
 function refreshTransform() {
+  if (edit) return updatePivot();
   if (!lassoMode && selected) transform.attach(selected); else transform.detach();
 }
 
@@ -219,7 +266,7 @@ function renderPanel() {
     const nm = document.createElement('button');
     nm.className = 'nm';
     nm.textContent = m.name || ('ชิ้นส่วน ' + (i + 1));
-    nm.onclick = () => { if (m.visible) select(m); };
+    nm.onclick = () => { if (m.visible && !edit) select(m); };
     const eye = document.createElement('button');
     eye.className = 'eye';
     eye.textContent = m.visible ? 'ซ่อน' : 'แสดง';
@@ -230,6 +277,7 @@ function renderPanel() {
 }
 
 function toggleVisible(m) {
+  if (edit) return toast('ออกจากโหมดแก้ไขก่อน');
   const was = m.visible;
   m.visible = !was;
   undoStack.push(() => { m.visible = was; });
@@ -289,6 +337,7 @@ function inPoly(x, y, pts) {
 }
 
 function lassoSelect(pts) {
+  if (edit) return editLasso(pts);
   const r = el.getBoundingClientRect(), v = new THREE.Vector3(), bb = new THREE.Box3(), found = [];
   meshes().forEach(m => {
     if (!m.visible) return;
@@ -326,6 +375,7 @@ el.addEventListener('pointercancel', e => {
 });
 
 function pick(x, y) {
+  if (edit) return editPick(x, y);
   const r = el.getBoundingClientRect();
   ptr.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
@@ -340,15 +390,595 @@ function setLasso(on) {
   lassoMode = on;
   controls.touches.ONE = on ? -1 : THREE.TOUCH.ROTATE;
   controls.mouseButtons.LEFT = on ? -1 : THREE.MOUSE.ROTATE;
-  $('lassoBtn').classList.toggle('on', on);
-  $('hint').textContent = on
-    ? 'โหมดคลุม: ลากนิ้วเป็นวงรอบกลางชิ้นส่วนที่ต้องการ แตะชิ้นเพื่อเพิ่ม/เอาออก สองนิ้ว: ซูม'
-    : 'นิ้วเดียว: หมุน   สองนิ้ว: ซูม/เลื่อน   แตะชิ้นส่วน: เลือก';
+  document.querySelectorAll('.lassoT').forEach(b => b.classList.toggle('on', on));
+  setHint();
   refreshTransform();
 }
 
+// ---------- edit mode: points / faces ----------
+const pivot = new THREE.Object3D();
+scene.add(pivot);
+const KEY = 1e6;
+const ICONS = {
+  move: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
+  rotate: '<path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5"/>',
+  scale: '<path d="M4 20l6-6M4 20v-5M4 20h5M20 4l-6 6M20 4v5M20 4h-5"/>',
+  extrude: '<path d="M5 14h14v6H5zM12 12V3M8 7l4-4 4 4"/>',
+  subdiv: '<path d="M4 4h16v16H4zM12 4v16M4 12h16"/>',
+  merge: '<path d="M4 6l8 6M4 18l8-6M12 12h8M17 9l3 3-3 3"/>',
+  smooth: '<path d="M3 14c3-8 6-8 9 0s6 8 9 0"/>',
+  fill: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/>',
+  del: '<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/>',
+  lasso: '<path stroke-dasharray="3 3" d="M12 5c4.5 0 8 1.8 8 4.5S16.5 14 12 14 4 12.2 4 9.5 7.5 5 12 5z"/><path d="M9 14c-1 2 0 5 3 5"/>',
+  shade: '<path d="M12 3a9 9 0 1 0 0 18V3z"/>',
+  done: '<path d="M5 12l5 5L20 7"/>',
+  pencil: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>'
+};
+document.querySelectorAll('[data-i]').forEach(b => b.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24">' + ICONS[b.dataset.i] + '</svg>'));
+
+function togglePop(id, btn) {
+  ['panel', 'menu', 'shapes'].forEach(k => { if (k !== id) $(k).classList.remove('show'); });
+  ['parts', 'save', 'shapesBtn'].forEach(b => { if (b !== btn) $(b).classList.remove('on'); });
+  $(id).classList.toggle('show');
+  $(btn).classList.toggle('on', $(id).classList.contains('show'));
+}
+
+function setHint() {
+  $('hint').textContent = edit
+    ? (lassoMode ? 'โหมดแก้ไข + คลุม: ลากวงรอบ' + (edit.mode === 'face' ? 'หน้า' : 'จุด') + 'ที่ต้องการเลือก'
+                 : 'โหมดแก้ไข: แตะเลือก' + (edit.mode === 'face' ? 'หน้า' : 'จุด') + ' แล้วลากลูกศรเพื่อย้าย')
+    : lassoMode
+      ? 'โหมดคลุม: ลากนิ้วเป็นวงรอบกลางชิ้นส่วนที่ต้องการ แตะชิ้นเพื่อเพิ่ม/เอาออก สองนิ้ว: ซูม'
+      : 'นิ้วเดียว: หมุน   สองนิ้ว: ซูม/เลื่อน   แตะชิ้นส่วน: เลือก';
+}
+
+// ----- edit data: welded points + triangles -----
+function buildEdit(mesh) {
+  const g = mesh.geometry, pos = g.attributes.position, uv = g.attributes.uv;
+  g.computeBoundingBox();
+  const d = g.boundingBox.getSize(new THREE.Vector3()).length() || 1;
+  const q = 1 / (d * 1e-5), map = new Map(), V = [], vid = new Int32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const k = Math.round(x * q) + ',' + Math.round(y * q) + ',' + Math.round(z * q);
+    let id = map.get(k);
+    if (id === undefined) { id = V.length; map.set(k, id); V.push(new THREE.Vector3(x, y, z)); }
+    vid[i] = id;
+  }
+  const idx = g.index ? g.index.array : null, n = (idx ? idx.length : pos.count) / 3, tri = [];
+  for (let t = 0; t < n; t++) {
+    const k0 = idx ? idx[t * 3] : t * 3, k1 = idx ? idx[t * 3 + 1] : t * 3 + 1, k2 = idx ? idx[t * 3 + 2] : t * 3 + 2;
+    const a = vid[k0], b = vid[k1], c = vid[k2];
+    if (a === b || b === c || a === c) continue;
+    tri.push({ a, b, c, uv: uv ? [uv.getX(k0), uv.getY(k0), uv.getX(k1), uv.getY(k1), uv.getX(k2), uv.getY(k2)] : null });
+  }
+  return { mesh, V, tri, hasUV: !!uv, mode: 'face', vsel: new Set(), fsel: new Set(), smooth: true, adj: null, root: null, drag: null, hidden: [] };
+}
+
+function buildGeometry(E) {
+  const T = E.tri, V = E.V, n = T.length;
+  const P = new Float32Array(n * 9), N = new Float32Array(n * 9), U = E.hasUV ? new Float32Array(n * 6) : null;
+  const fn = new Array(n), un = new Array(n), a = new THREE.Vector3(), b = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const t = T[i], A = V[t.a], B = V[t.b], C = V[t.c];
+    P.set([A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z], i * 9);
+    a.subVectors(B, A); b.subVectors(C, A);
+    fn[i] = new THREE.Vector3().crossVectors(a, b);
+    un[i] = fn[i].clone().normalize();
+    if (U) U.set(t.uv || [0, 0, 0, 0, 0, 0], i * 6);
+  }
+  const inc = new Array(V.length);
+  if (E.smooth) for (let i = 0; i < n; i++) [T[i].a, T[i].b, T[i].c].forEach(v => (inc[v] || (inc[v] = [])).push(i));
+  const cosT = Math.cos(Math.PI * 46 / 180), s = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const ids = [T[i].a, T[i].b, T[i].c];
+    for (let k = 0; k < 3; k++) {
+      let nn = un[i];
+      if (E.smooth) {
+        s.set(0, 0, 0);
+        for (const j of inc[ids[k]]) if (un[j].dot(un[i]) > cosT) s.add(fn[j]);
+        if (s.lengthSq() > 0) nn = s.clone().normalize();
+      }
+      N[i * 9 + k * 3] = nn.x; N[i * 9 + k * 3 + 1] = nn.y; N[i * 9 + k * 3 + 2] = nn.z;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  if (U) g.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+  g.computeBoundingSphere(); g.computeBoundingBox();
+  return g;
+}
+
+function compact(E) {
+  const used = new Int32Array(E.V.length).fill(-1), V2 = [];
+  E.tri.forEach(t => {
+    for (const k of ['a', 'b', 'c']) {
+      const o = t[k];
+      if (used[o] < 0) { used[o] = V2.length; V2.push(E.V[o]); }
+      t[k] = used[o];
+    }
+  });
+  // t[k] was overwritten while scanning, so remap selection from the saved table
+  E.vsel = new Set([...E.vsel].filter(v => used[v] >= 0).map(v => used[v]));
+  E.V = V2; E.adj = null;
+}
+
+const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+function triN(E, i, out = new THREE.Vector3()) {
+  const t = E.tri[i], A = E.V[t.a];
+  _a.subVectors(E.V[t.b], A); _b.subVectors(E.V[t.c], A);
+  return out.crossVectors(_a, _b).normalize();
+}
+function diag(E) {
+  const bb = new THREE.Box3();
+  E.V.forEach(v => bb.expandByPoint(v));
+  return bb.getSize(new THREE.Vector3()).length() || 1;
+}
+function adjOf(E) {
+  if (E.adj) return E.adj;
+  const m = new Map();
+  E.tri.forEach((t, i) => {
+    for (const [u, v] of [[t.a, t.b], [t.b, t.c], [t.c, t.a]]) {
+      const k = u < v ? u * KEY + v : v * KEY + u;
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(i);
+    }
+  });
+  return (E.adj = m);
+}
+function region(E, t0) {
+  const adj = adjOf(E), n0 = triN(E, t0), seen = new Set([t0]), q = [t0], tmp = new THREE.Vector3();
+  while (q.length) {
+    const i = q.pop(), t = E.tri[i];
+    for (const [u, v] of [[t.a, t.b], [t.b, t.c], [t.c, t.a]]) {
+      for (const j of adj.get(u < v ? u * KEY + v : v * KEY + u) || []) {
+        if (!seen.has(j) && triN(E, j, tmp).dot(n0) > 0.98) { seen.add(j); q.push(j); }
+      }
+    }
+  }
+  return seen;
+}
+function selVerts(E) {
+  if (E.mode === 'vertex') return E.vsel;
+  const s = new Set();
+  E.fsel.forEach(i => { const t = E.tri[i]; s.add(t.a); s.add(t.b); s.add(t.c); });
+  return s;
+}
+function facesFromSel(E) {
+  if (E.mode === 'face') return E.fsel;
+  const s = new Set();
+  E.tri.forEach((t, i) => { if (E.vsel.has(t.a) && E.vsel.has(t.b) && E.vsel.has(t.c)) s.add(i); });
+  return s;
+}
+
+// ----- overlay (points, edges, selected faces) -----
+function clearOverlay(E) {
+  if (!E || !E.root) return;
+  scene.remove(E.root);
+  E.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+  E.root = null;
+}
+function buildOverlay(E) {
+  clearOverlay(E);
+  const root = new THREE.Group();
+  root.matrixAutoUpdate = false;
+  const seen = new Set(), ed = [];
+  E.tri.forEach(t => {
+    for (const [u, v] of [[t.a, t.b], [t.b, t.c], [t.c, t.a]]) {
+      const k = u < v ? u * KEY + v : v * KEY + u;
+      if (!seen.has(k)) { seen.add(k); ed.push(u, v); }
+    }
+  });
+  E.ed = ed;
+  const lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ed.length * 3), 3));
+  const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x7d8896, transparent: true, opacity: 0.55 }));
+  const pg = new THREE.BufferGeometry();
+  pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(E.V.length * 3), 3));
+  pg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(E.V.length * 3), 3));
+  const pts = new THREE.Points(pg, new THREE.PointsMaterial({ size: E.mode === 'vertex' ? 10 : 5, sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true }));
+  pts.renderOrder = 5;
+  const fm = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffb038, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  lines.frustumCulled = pts.frustumCulled = fm.frustumCulled = false;
+  root.add(lines, pts, fm);
+  E.lines = lines; E.pts = pts; E.fm = fm; E.root = root;
+  scene.add(root);
+  syncOverlay(E); paintSel(E);
+}
+function syncOverlay(E) {
+  const lp = E.lines.geometry.attributes.position, pp = E.pts.geometry.attributes.position;
+  for (let i = 0; i < E.ed.length; i++) { const v = E.V[E.ed[i]]; lp.setXYZ(i, v.x, v.y, v.z); }
+  for (let i = 0; i < E.V.length; i++) { const v = E.V[i]; pp.setXYZ(i, v.x, v.y, v.z); }
+  lp.needsUpdate = pp.needsUpdate = true;
+  updateFaceSel(E);
+}
+function updateFaceSel(E) {
+  const P = new Float32Array(E.fsel.size * 9);
+  let o = 0;
+  E.fsel.forEach(i => {
+    const t = E.tri[i];
+    for (const id of [t.a, t.b, t.c]) { const v = E.V[id]; P[o++] = v.x; P[o++] = v.y; P[o++] = v.z; }
+  });
+  E.fm.geometry.dispose();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  E.fm.geometry = g;
+}
+function paintSel(E) {
+  const col = E.pts.geometry.attributes.color, S = selVerts(E);
+  for (let i = 0; i < E.V.length; i++) {
+    if (S.has(i)) col.setXYZ(i, 1, 0.69, 0.22); else col.setXYZ(i, 0.78, 0.82, 0.88);
+  }
+  col.needsUpdate = true;
+  updateFaceSel(E);
+  $('eInfo').textContent = (E.mode === 'face' ? 'เลือก ' + E.fsel.size + ' หน้า' : 'เลือก ' + E.vsel.size + ' จุด') + '  ·  ' + E.tri.length.toLocaleString() + ' สามเหลี่ยม';
+}
+function syncEditUI() {
+  const E = edit; if (!E) return;
+  $('mFace').classList.toggle('on', E.mode === 'face');
+  $('mVert').classList.toggle('on', E.mode === 'vertex');
+  $('eShade').querySelector('span').textContent = E.smooth ? 'เรียบ' : 'เหลี่ยม';
+  setHint();
+}
+function updatePivot() {
+  const E = edit; if (!E) return;
+  const S = selVerts(E);
+  if (!S.size || lassoMode) { transform.detach(); return; }
+  const c = new THREE.Vector3();
+  S.forEach(i => c.add(E.V[i]));
+  c.divideScalar(S.size);
+  E.mesh.localToWorld(c);
+  pivot.position.copy(c); pivot.rotation.set(0, 0, 0); pivot.scale.set(1, 1, 1);
+  pivot.updateMatrixWorld(true);
+  transform.attach(pivot);
+}
+function setGizmo(m) {
+  transform.setMode(m);
+  document.querySelectorAll('[data-emode]').forEach(b => b.classList.toggle('on', b.dataset.emode === m));
+}
+function setEditMode(m) {
+  const E = edit;
+  if (!E || E.mode === m) return;
+  if (m === 'face') { E.fsel = new Set(facesFromSel(E)); E.vsel = new Set(); }
+  else { E.vsel = new Set(selVerts(E)); E.fsel = new Set(); }
+  E.mode = m;
+  E.pts.material.size = m === 'vertex' ? 10 : 5;
+  paintSel(E); updatePivot(); syncEditUI();
+}
+
+// ----- commit / undo -----
+function commit(before) {
+  const E = edit, mesh = E.mesh;
+  compact(E);
+  mesh.geometry = buildGeometry(E);
+  undoStack.push(() => {
+    mesh.geometry = before;
+    if (edit && edit.mesh === mesh) reloadEdit();
+    updateStats(); scheduleSave();
+  });
+  buildOverlay(E); updatePivot(); syncEditUI(); updateStats(); scheduleSave();
+}
+function editOp(fn) {
+  const E = edit;
+  if (!E) return;
+  const before = E.mesh.geometry;
+  if (fn(E) === false) return;
+  commit(before);
+}
+function reloadEdit() {
+  const old = edit, ne = buildEdit(old.mesh);
+  ne.mode = old.mode; ne.smooth = old.smooth; ne.hidden = old.hidden;
+  clearOverlay(old);
+  edit = ne;
+  buildOverlay(ne); updatePivot(); syncEditUI();
+}
+
+// ----- moving points with the gizmo -----
+function editDrag(on) {
+  const E = edit;
+  if (on) {
+    const ids = [...selVerts(E)];
+    pivot.updateMatrixWorld(true);
+    E.drag = { ids, inv: pivot.matrixWorld.clone().invert(), orig: ids.map(i => E.V[i].clone()), before: E.mesh.geometry };
+    E.mesh.geometry = E.drag.before.clone();
+  } else if (E.drag) {
+    const d = E.drag; E.drag = null;
+    if (!d.ids.some((id, i) => !E.V[id].equals(d.orig[i]))) { E.mesh.geometry = d.before; updatePivot(); return; }
+    commit(d.before);
+  }
+}
+function editMoveLive() {
+  const E = edit, d = E.drag;
+  if (!d) return;
+  pivot.updateMatrixWorld(true);
+  const M = pivot.matrixWorld.clone().multiply(d.inv), mw = E.mesh.matrixWorld, mwi = mw.clone().invert(), v = new THREE.Vector3();
+  d.ids.forEach((id, i) => { v.copy(d.orig[i]).applyMatrix4(mw).applyMatrix4(M).applyMatrix4(mwi); E.V[id].copy(v); });
+  const g = E.mesh.geometry, p = g.attributes.position;
+  for (let i = 0; i < E.tri.length; i++) {
+    const t = E.tri[i];
+    let v2 = E.V[t.a]; p.setXYZ(i * 3, v2.x, v2.y, v2.z);
+    v2 = E.V[t.b]; p.setXYZ(i * 3 + 1, v2.x, v2.y, v2.z);
+    v2 = E.V[t.c]; p.setXYZ(i * 3 + 2, v2.x, v2.y, v2.z);
+  }
+  p.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundingBox();
+  syncOverlay(E);
+}
+transform.addEventListener('objectChange', () => { if (edit && edit.drag) editMoveLive(); });
+
+// ----- tools -----
+function extrudeOp(E) {
+  const F = [...facesFromSel(E)];
+  if (!F.length) { toast('เลือกหน้าที่จะดันออกก่อน (โหมด "หน้า")'); return false; }
+  const ed = new Set(), nv = new Map(), nrm = new THREE.Vector3();
+  F.forEach(i => { const t = E.tri[i]; ed.add(t.a * KEY + t.b); ed.add(t.b * KEY + t.c); ed.add(t.c * KEY + t.a); nrm.add(triN(E, i)); });
+  const dup = id => { let m = nv.get(id); if (m === undefined) { m = E.V.length; E.V.push(E.V[id].clone()); nv.set(id, m); } return m; };
+  const walls = [];
+  F.forEach(i => {
+    const t = E.tri[i], c = [t.a, t.b, t.c];
+    for (let k = 0; k < 3; k++) {
+      const a = c[k], b = c[(k + 1) % 3];
+      if (ed.has(b * KEY + a)) continue;
+      const k2 = (k + 1) % 3;
+      walls.push([a, b, t.uv ? [t.uv[k * 2], t.uv[k * 2 + 1]] : null, t.uv ? [t.uv[k2 * 2], t.uv[k2 * 2 + 1]] : null]);
+    }
+  });
+  F.forEach(i => { const t = E.tri[i]; dup(t.a); dup(t.b); dup(t.c); });
+  walls.forEach(([a, b, ua, ub]) => {
+    const a2 = nv.get(a), b2 = nv.get(b);
+    E.tri.push({ a, b, c: b2, uv: ua ? [...ua, ...ub, ...ub] : null });
+    E.tri.push({ a, b: b2, c: a2, uv: ua ? [...ua, ...ub, ...ua] : null });
+  });
+  F.forEach(i => { const t = E.tri[i]; t.a = nv.get(t.a); t.b = nv.get(t.b); t.c = nv.get(t.c); });
+  const off = nrm.normalize().multiplyScalar(diag(E) * 0.04);
+  nv.forEach(m => E.V[m].add(off));
+  E.mode = 'face'; E.fsel = new Set(F); E.vsel = new Set();
+  setGizmo('translate');
+  return true;
+}
+
+function splitOp(E) {
+  const want = new Set();
+  const add = (u, v) => want.add(u < v ? u * KEY + v : v * KEY + u);
+  if (E.mode === 'face') {
+    if (!E.fsel.size) { toast('เลือกหน้า หรือเลือกจุด 2 จุดที่ต่อกัน แล้วกดซอยเส้น'); return false; }
+    E.fsel.forEach(i => { const t = E.tri[i]; add(t.a, t.b); add(t.b, t.c); add(t.c, t.a); });
+  } else {
+    const s = E.vsel;
+    E.tri.forEach(t => { for (const [u, v] of [[t.a, t.b], [t.b, t.c], [t.c, t.a]]) if (s.has(u) && s.has(v)) add(u, v); });
+  }
+  if (!want.size) { toast('เลือกจุด 2 จุดขึ้นไปที่ต่อกันเป็นเส้น หรือเลือกหน้า แล้วกดซอยเส้น'); return false; }
+  const mid = new Map(), V = E.V;
+  const midOf = (u, v) => {
+    const k = u < v ? u * KEY + v : v * KEY + u;
+    if (!want.has(k)) return -1;
+    let m = mid.get(k);
+    if (m === undefined) { m = V.length; V.push(V[u].clone().add(V[v]).multiplyScalar(0.5)); mid.set(k, m); }
+    return m;
+  };
+  const av = (p, q) => (p && q ? [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] : null);
+  const out = [];
+  const mk = (a, b, c, ua, ub, uc) => out.push({ a, b, c, uv: ua ? [...ua, ...ub, ...uc] : null });
+  E.tri.forEach(t => {
+    const id = [t.a, t.b, t.c];
+    const uu = t.uv ? [[t.uv[0], t.uv[1]], [t.uv[2], t.uv[3]], [t.uv[4], t.uv[5]]] : [null, null, null];
+    const m = [midOf(id[0], id[1]), midOf(id[1], id[2]), midOf(id[2], id[0])];
+    const mu = [av(uu[0], uu[1]), av(uu[1], uu[2]), av(uu[2], uu[0])];
+    const cnt = m.filter(x => x >= 0).length;
+    if (cnt === 0) out.push(t);
+    else if (cnt === 3) {
+      mk(id[0], m[0], m[2], uu[0], mu[0], mu[2]); mk(m[0], id[1], m[1], mu[0], uu[1], mu[1]);
+      mk(m[2], m[1], id[2], mu[2], mu[1], uu[2]); mk(m[0], m[1], m[2], mu[0], mu[1], mu[2]);
+    } else if (cnt === 1) {
+      const p = m.findIndex(x => x >= 0), q = (p + 1) % 3, r = (p + 2) % 3;
+      mk(id[p], m[p], id[r], uu[p], mu[p], uu[r]); mk(m[p], id[q], id[r], mu[p], uu[q], uu[r]);
+    } else {
+      const r = m.findIndex(x => x < 0), p = (r + 1) % 3, q = (r + 2) % 3;
+      mk(m[p], id[q], m[q], mu[p], uu[q], mu[q]); mk(id[p], m[p], m[q], uu[p], mu[p], mu[q]); mk(id[p], m[q], id[r], uu[p], mu[q], uu[r]);
+    }
+  });
+  E.tri = out; E.fsel = new Set(); E.mode = 'vertex'; E.vsel = new Set(mid.values());
+  return true;
+}
+
+function mergeOp(E) {
+  const S = [...selVerts(E)];
+  if (S.length < 2) { toast('เลือกจุดตั้งแต่ 2 จุดขึ้นไปเพื่อรวมเป็นจุดเดียว'); return false; }
+  const keep = S[0], c = new THREE.Vector3(), set = new Set(S);
+  S.forEach(i => c.add(E.V[i]));
+  E.V[keep].copy(c.divideScalar(S.length));
+  E.tri.forEach(t => { if (set.has(t.a)) t.a = keep; if (set.has(t.b)) t.b = keep; if (set.has(t.c)) t.c = keep; });
+  E.tri = E.tri.filter(t => t.a !== t.b && t.b !== t.c && t.a !== t.c);
+  E.mode = 'vertex'; E.fsel = new Set(); E.vsel = new Set([keep]);
+  return true;
+}
+
+function smoothOp(E) {
+  const S = selVerts(E);
+  if (!S.size) { toast('เลือกจุดหรือหน้าที่จะทำให้เรียบก่อน'); return false; }
+  const nb = new Map(), cnt = new Map();
+  const link = (u, v) => { if (!nb.has(u)) nb.set(u, new Set()); nb.get(u).add(v); };
+  E.tri.forEach(t => {
+    for (const [u, v] of [[t.a, t.b], [t.b, t.c], [t.c, t.a]]) {
+      link(u, v); link(v, u);
+      const k = u < v ? u * KEY + v : v * KEY + u;
+      cnt.set(k, (cnt.get(k) || 0) + 1);
+    }
+  });
+  const border = new Set();
+  cnt.forEach((n, k) => { if (n === 1) { border.add(Math.floor(k / KEY)); border.add(k % KEY); } });
+  const ids = [...S].filter(i => !border.has(i) && nb.has(i));
+  if (!ids.length) { toast('จุดที่เลือกอยู่ริมขอบทั้งหมด ทำให้เรียบไม่ได้'); return false; }
+  for (let it = 0; it < 3; it++) {
+    const np = ids.map(i => {
+      const a = new THREE.Vector3();
+      nb.get(i).forEach(j => a.add(E.V[j]));
+      return E.V[i].clone().lerp(a.divideScalar(nb.get(i).size), 0.5);
+    });
+    ids.forEach((i, k) => E.V[i].copy(np[k]));
+  }
+  return true;
+}
+
+function fillOp(E) {
+  const dir = new Set(), nxt = new Map(), edges = t => [[t.a, t.b], [t.b, t.c], [t.c, t.a]];
+  E.tri.forEach(t => edges(t).forEach(([u, v]) => dir.add(u * KEY + v)));
+  E.tri.forEach(t => edges(t).forEach(([u, v]) => { if (!dir.has(v * KEY + u) && !nxt.has(u)) nxt.set(u, v); }));
+  const S = selVerts(E), seen = new Set();
+  let made = 0;
+  [...nxt.keys()].forEach(s => {
+    if (seen.has(s)) return;
+    const loop = [];
+    let u = s;
+    while (u !== undefined && !seen.has(u) && loop.length < 200) { seen.add(u); loop.push(u); u = nxt.get(u); }
+    if (u !== s || loop.length < 3 || loop.length > 96) return;
+    if (S.size && !loop.some(i => S.has(i))) return;
+    const c = new THREE.Vector3();
+    loop.forEach(i => c.add(E.V[i]));
+    c.divideScalar(loop.length);
+    const ci = E.V.length;
+    E.V.push(c);
+    for (let k = 0; k < loop.length; k++) E.tri.push({ a: loop[(k + 1) % loop.length], b: loop[k], c: ci, uv: E.hasUV ? [0, 0, 0, 0, 0, 0] : null });
+    made++;
+  });
+  if (!made) { toast('ไม่พบรูที่ปิดได้ (เลือกจุดรอบรู หรือไม่เลือกอะไรเพื่อปิดทุกรู)'); return false; }
+  toast('ปิดรู ' + made + ' จุด');
+  return true;
+}
+
+function deleteOp(E) {
+  let keep;
+  if (E.mode === 'face') {
+    if (!E.fsel.size) { toast('เลือกหน้าที่จะลบก่อน'); return false; }
+    keep = E.tri.filter((t, i) => !E.fsel.has(i));
+  } else {
+    if (!E.vsel.size) { toast('เลือกจุดที่จะลบก่อน (หน้าที่ใช้จุดนั้นจะถูกลบด้วย)'); return false; }
+    keep = E.tri.filter(t => !(E.vsel.has(t.a) || E.vsel.has(t.b) || E.vsel.has(t.c)));
+  }
+  if (!keep.length) { toast('ลบหมดทั้งชิ้นไม่ได้ ถ้าจะลบทั้งชิ้นให้ออกจากโหมดแก้ไขแล้วกดลบ'); return false; }
+  E.tri = keep; E.fsel = new Set(); E.vsel = new Set();
+  return true;
+}
+
+// ----- picking inside edit mode -----
+function editPick(x, y) {
+  const E = edit, r = el.getBoundingClientRect();
+  if (E.mode === 'vertex') {
+    const v = new THREE.Vector3(), mw = E.mesh.matrixWorld;
+    let best = -1, bd = 34 * 34;
+    for (let i = 0; i < E.V.length; i++) {
+      v.copy(E.V[i]).applyMatrix4(mw).project(camera);
+      if (v.z < -1 || v.z > 1) continue;
+      const d = (r.left + ((v.x + 1) / 2) * r.width - x) ** 2 + (r.top + ((1 - v.y) / 2) * r.height - y) ** 2;
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0) E.vsel.clear();
+    else if (E.vsel.has(best)) E.vsel.delete(best);
+    else E.vsel.add(best);
+  } else {
+    ptr.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ptr, camera);
+    const h = ray.intersectObject(E.mesh, false)[0];
+    if (!h || h.faceIndex == null) E.fsel.clear();
+    else {
+      const reg = region(E, h.faceIndex);
+      if (E.fsel.has(h.faceIndex)) reg.forEach(i => E.fsel.delete(i)); else reg.forEach(i => E.fsel.add(i));
+    }
+  }
+  paintSel(E); updatePivot();
+}
+function editLasso(pts) {
+  const E = edit, r = el.getBoundingClientRect(), v = new THREE.Vector3(), mw = E.mesh.matrixWorld;
+  const hit = p => {
+    v.copy(p).applyMatrix4(mw).project(camera);
+    return v.z >= -1 && v.z <= 1 && inPoly(r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height, pts);
+  };
+  const s = new Set();
+  if (E.mode === 'vertex') E.V.forEach((p, i) => { if (hit(p)) s.add(i); });
+  else {
+    const c = new THREE.Vector3();
+    E.tri.forEach((t, i) => { c.copy(E.V[t.a]).add(E.V[t.b]).add(E.V[t.c]).divideScalar(3); if (hit(c)) s.add(i); });
+  }
+  if (!s.size) return toast('ไม่พบ' + (E.mode === 'vertex' ? 'จุด' : 'หน้า') + 'ในวงที่คลุม');
+  if (E.mode === 'vertex') E.vsel = s; else E.fsel = s;
+  setLasso(false);
+  paintSel(E); updatePivot();
+}
+
+// ----- enter / exit -----
+function enterEdit(m) {
+  if (m.isSkinnedMesh || Array.isArray(m.material)) return toast('ชิ้นนี้ยังแก้ไขรูปทรงไม่ได้ (มีโครงกระดูกหรือหลายวัสดุ)');
+  const g = m.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3;
+  if (n > 50000) return toast('ชิ้นนี้หนักเกินไป (' + Math.round(n).toLocaleString() + ' สามเหลี่ยม) ลองกด "แยกชิ้นย่อย" ก่อน');
+  setLasso(false);
+  const hidden = meshes().filter(o => o !== m && o.visible);
+  hidden.forEach(o => { o.visible = false; });
+  setSelection([]);
+  const E = buildEdit(m);
+  E.hidden = hidden;
+  m.geometry = buildGeometry(E);
+  edit = E;
+  $('edit').classList.add('show');
+  setGizmo('translate');
+  buildOverlay(E); updatePivot(); syncEditUI(); renderPanel(); updateStats();
+}
+function exitEdit() {
+  const E = edit;
+  if (!E) return;
+  setLasso(false);
+  transform.detach();
+  clearOverlay(E);
+  E.hidden.forEach(o => { o.visible = true; });
+  edit = null;
+  $('edit').classList.remove('show');
+  setHint(); updateStats();
+  setSelection([E.mesh]);
+}
+
+// ----- add basic shapes -----
+function addShape(type) {
+  if (!inner || edit) return;
+  const bb = new THREE.Box3().setFromObject(inner), size = bb.getSize(new THREE.Vector3());
+  const k = current.scale.x || 1, s = Math.max(size.x, size.y, size.z) / k * 0.2;
+  const geo = type === 'sphere' ? new THREE.SphereGeometry(s / 2, 24, 16)
+    : type === 'cyl' ? new THREE.CylinderGeometry(s / 2, s / 2, s, 24, 1)
+    : new THREE.BoxGeometry(s, s, s, 2, 2, 2);
+  const m = new THREE.Mesh(geo, material);
+  m.name = type === 'sphere' ? 'ทรงกลม' : type === 'cyl' ? 'ทรงกระบอก' : 'กล่อง';
+  const top = inner.worldToLocal(bb.max.clone()), mid = inner.worldToLocal(bb.getCenter(new THREE.Vector3()));
+  inner.add(m);
+  m.position.set(mid.x, top.y + s / 2, mid.z);
+  undoStack.push(() => {
+    if (selection.includes(m)) setSelection([]);
+    if (m.parent) m.parent.remove(m);
+    renderPanel(); updateStats(); scheduleSave();
+  });
+  isSample = false;
+  select(m); renderPanel(); updateStats(); scheduleSave();
+  $('shapes').classList.remove('show'); $('shapesBtn').classList.remove('on');
+}
+
+// ----- buttons -----
+$('goEdit').onclick = () => { if (selected) enterEdit(selected); };
+$('eDone').onclick = exitEdit;
+$('mFace').onclick = () => setEditMode('face');
+$('mVert').onclick = () => setEditMode('vertex');
+document.querySelectorAll('[data-emode]').forEach(b => b.addEventListener('click', () => setGizmo(b.dataset.emode)));
+$('eExtrude').onclick = () => editOp(extrudeOp);
+$('eSplit').onclick = () => editOp(splitOp);
+$('eMerge').onclick = () => editOp(mergeOp);
+$('eSmooth').onclick = () => editOp(smoothOp);
+$('eFill').onclick = () => editOp(fillOp);
+$('eDel').onclick = () => editOp(deleteOp);
+$('eLasso').onclick = () => setLasso(!lassoMode);
+$('eShade').onclick = () => { if (!edit) return; edit.smooth = !edit.smooth; edit.mesh.geometry = buildGeometry(edit); syncEditUI(); };
+$('shapesBtn').onclick = () => togglePop('shapes', 'shapesBtn');
+document.querySelectorAll('[data-shape]').forEach(b => b.addEventListener('click', () => addShape(b.dataset.shape)));
+
+
 // ---------- model loading ----------
 function setModel(obj, label, useDefault = true, sample = false) {
+  if (edit) { clearOverlay(edit); transform.detach(); edit = null; $('edit').classList.remove('show'); setHint(); }
   select(null);
   undoStack.length = 0;
   if (current) {
@@ -497,9 +1127,10 @@ $('hide').onclick = hideSelection;
 $('del').onclick = deleteSelection;
 $('split').onclick = () => { if (selected) splitMesh(selected); };
 $('desel').onclick = () => select(null);
-$('parts').onclick = e => { $('menu').classList.remove('show'); $('save').classList.remove('on'); $('panel').classList.toggle('show'); e.currentTarget.classList.toggle('on'); };
-$('save').onclick = e => { $('panel').classList.remove('show'); $('parts').classList.remove('on'); $('menu').classList.toggle('show'); e.currentTarget.classList.toggle('on'); };
+$('parts').onclick = () => togglePop('panel', 'parts');
+$('save').onclick = () => togglePop('menu', 'save');
 $('showall').onclick = () => {
+  if (edit) return;
   const hidden = meshes().filter(m => !m.visible);
   if (!hidden.length) return;
   hidden.forEach(m => { m.visible = true; });
@@ -515,7 +1146,7 @@ $('undo').onclick = () => {
   updateStats(); scheduleSave();
 };
 $('lassoBtn').onclick = () => setLasso(!lassoMode);
-$('selall').onclick = () => setSelection(meshes().filter(m => m.visible));
+$('selall').onclick = () => { if (!edit) setSelection(meshes().filter(m => m.visible)); };
 $('wire').onclick = e => { wire = !wire; applyWire(); e.currentTarget.classList.toggle('on', wire); };
 $('reset').onclick = resetCamera;
 
@@ -524,7 +1155,7 @@ const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platfor
 const parseGLB = buf => new Promise((ok, fail) => new GLTFLoader().parse(buf, '', ok, fail));
 
 function toGLB(onlyVisible) {
-  meshes().forEach(m => { m.userData.hidden = !m.visible; });
+  meshes().forEach(m => { m.userData.hidden = !m.visible && !(edit && edit.hidden.includes(m)); });
   return new Promise((ok, fail) => new GLTFExporter().parse(inner, ok, fail, { binary: true, onlyVisible }));
 }
 
@@ -586,6 +1217,7 @@ async function saveFile(blob, filename) {
 }
 
 async function run(fn) {
+  if (edit) exitEdit();
   try { await fn(); } catch (e) { toast('ทำไม่สำเร็จ: ' + (e.message || e)); }
 }
 $('saveProj').onclick = () => run(async () => saveFile(new Blob([await toGLB(false)], { type: 'model/gltf-binary' }), baseName() + '-project.glb'));
@@ -646,6 +1278,7 @@ try { navigator.storage && navigator.storage.persist && navigator.storage.persis
 renderer.setAnimationLoop(() => {
   controls.update();
   boxes.children.forEach(b => b.update && b.update());
+  if (edit && edit.root) { edit.root.matrix.copy(edit.mesh.matrixWorld); edit.root.matrixWorldNeedsUpdate = true; }
   renderer.render(scene, camera);
 });
 </script>
